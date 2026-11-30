@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SkyWing AI — Right-Hand Gesture Controlled Bird Game</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- MediaPipe Hands & Camera Utils via jsDelivr CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="app-container">
+    <!-- Top HUD Bar -->
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🕊️</span>
+        <span class="brand-title">SkyWing AI</span>
+      </div>
+
+      <div class="score-board" aria-live="polite">
+        <div class="score-pill">
+          <span class="score-label">BALL</span>
+          <span id="current-score" class="score-value">0</span>
+        </div>
+        <div class="score-pill best">
+          <span class="score-label">REKORD</span>
+          <span id="best-score" class="score-value">0</span>
+        </div>
+      </div>
+
+      <div class="status-controls">
+        <div id="hand-status-badge" class="status-badge status-warning" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="hand-status-text">Hand Not Detected</span>
+        </div>
+        <button id="toggle-camera-btn" class="icon-btn" title="Kamerani yoqish / o'chirish" aria-label="Kamerani yoqish yoki o'chirish">
+          📷
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Game Canvas Area -->
+    <main class="game-stage">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Safe Pause Banner when Hand Leaves Frame During Active Gameplay -->
+      <div id="safe-pause-banner" class="safe-banner hidden" role="alert">
+        <div class="safe-banner-content">
+          <span class="pulse-icon">✋</span>
+          <div>
+            <strong>Xavfsiz holat (Pauza)</strong>
+            <p>O‘ng qo‘lingizni kamera oldiga qaytaring — o‘yin davom etadi</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start / Instructions Overlay -->
+      <div id="start-overlay" class="overlay-card">
+        <div class="overlay-inner">
+          <div class="badge-chip">AI Hand Tracking • MediaPipe Hands</div>
+          <h1>Qushni O‘ng Qo‘lingiz Bilan Boshqaring</h1>
+          <p class="subtitle">
+            Kameraga ruxsat bering va <strong>o‘ng qo‘lingizni</strong> yuqoriga yoki pastga harakatlantirib qushni to‘siqlardan olib o‘ting.
+          </p>
+
+          <div class="instructions-grid">
+            <div class="instruction-item">
+              <span class="step-num">1</span>
+              <div>
+                <strong>Kamera Ruxsati</strong>
+                <p>Brauzer so‘raganda kameraga ruxsat bering (HTTPS yoki localhost talab qilinadi).</p>
+              </div>
+            </div>
+            <div class="instruction-item">
+              <span class="step-num">2</span>
+              <div>
+                <strong>Faqat O‘ng Qo‘l</strong>
+                <p>O‘ng kaftingizni ko‘rsating. Holat <span class="inline-tag ok">Right Hand Detected</span> bo‘lishi kerak.</p>
+              </div>
+            </div>
+            <div class="instruction-item">
+              <span class="step-num">3</span>
+              <div>
+                <strong>Yuqoriga va Pastga</strong>
+                <p>Qo‘lingizni ko‘tarsangiz qush ko‘tariladi, tushirsangiz pastlaydi. Qo‘l chiqsa o‘yin xavfsiz to‘xtaydi.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="camera-alert-box" class="alert-box hidden">
+            <p id="camera-alert-message">Kamera ruxsati berilmadi.</p>
+            <button id="retry-camera-btn" class="btn btn-secondary">Qayta ruxsat so‘rash</button>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="start-game-btn" class="btn btn-primary">
+              <span>▶ Start Game</span>
+            </button>
+          </div>
+          <p class="hint-text" id="model-loading-text">AI qo‘l aniqlash modeli yuklanmoqda...</p>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay-card hidden">
+        <div class="overlay-inner gameover-inner">
+          <div class="badge-chip danger">O‘yin Tugadi</div>
+          <h2>Game Over!</h2>
+          <p class="subtitle">Qush to‘siqqa urildi. O‘ng qo‘lingizni tayyorlang va yana urinib ko‘ring!</p>
+
+          <div class="final-stats">
+            <div class="stat-box">
+              <span class="stat-label">To‘plangan Ball</span>
+              <span id="final-score" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Eng Yaxshi Natija</span>
+              <span id="final-best-score" class="stat-val">0</span>
+            </div>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="restart-game-btn" class="btn btn-primary">
+              <span>↻ Qayta Boshlash</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Picture-in-Picture Camera Monitor -->
+    <section class="camera-dock" aria-label="Kamera va qo'l kuzatuv oynasi">
+      <div class="camera-frame" id="camera-frame">
+        <video id="input-video" autoplay playsinline muted></video>
+        <canvas id="hand-overlay-canvas"></canvas>
+        <div class="camera-hud-top">
+          <span class="cam-live-pill"><span class="rec-dot"></span> LIVE</span>
+          <span id="cam-fps-label" class="cam-fps">AI READY</span>
+        </div>
+        <div class="camera-guide-line" title="O'rta chiziq"></div>
+        <div id="camera-placeholder" class="camera-placeholder">
+          <p id="camera-placeholder-text">Kamera ishga tushirilmoqda...</p>
+          <button id="dock-retry-btn" class="btn btn-small hidden">Kamera ruxsatini berish</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
